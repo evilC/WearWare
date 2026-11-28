@@ -10,6 +10,7 @@ namespace WearWare.Services.Physics.Simulations.Medallion
         private const int Center = RightAnchor + 1;
         private const int SolverIterations = 20;
         private const double MaxStepSeconds = 1.0 / 120;
+        private readonly VerticalMotionBoost _verticalMotion = new();
         private readonly Vector2[] _positions = new Vector2[Center + 1];
         private readonly Vector2[] _previous = new Vector2[Center + 1];
         private readonly Vector2[] _velocities = new Vector2[Center + 1];
@@ -60,6 +61,7 @@ namespace WearWare.Services.Physics.Simulations.Medallion
                 throw new ArgumentOutOfRangeException(nameof(acceleration), "Invalid medallion simulation input.");
 
             var elapsed = Math.Min(elapsedSeconds, 0.1);
+            var verticalAcceleration = _verticalMotion.Update(acceleration.Y, elapsed);
             if (elapsed == 0)
                 return;
 
@@ -67,7 +69,7 @@ namespace WearWare.Services.Physics.Simulations.Medallion
             var dt = (float)(elapsed / steps);
             var force = new Vector2(
                 Math.Clamp(-acceleration.X, -40, 40),
-                Math.Clamp(acceleration.Y, -40, 40)) * 100f;
+                (float)Math.Clamp(verticalAcceleration, -40, 40)) * 100f;
             for (var step = 0; step < steps; step++)
             {
                 var damping = MathF.Exp(-1.5f * dt);
