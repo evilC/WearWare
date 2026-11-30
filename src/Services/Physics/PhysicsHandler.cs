@@ -62,6 +62,20 @@ namespace WearWare.Services.Physics
                 throw new InvalidOperationException($"IMU is unavailable: {_imu.State.Status}.");
         }
 
+        public async Task<bool> ResetImuIfNeededAsync()
+        {
+            var status = _imu.State.Status;
+            if (status != ImuStatus.Failed && status != ImuStatus.Stale)
+                return true;
+
+            var (success, message) = await _imu.ResetAsync();
+            if (success)
+                _logger.LogInformation("[PHYSICSHANDLER] Automatic IMU reset on switch to Physics succeeded (was {status}).", status);
+            else
+                _logger.LogWarning("[PHYSICSHANDLER] Automatic IMU reset on switch to Physics failed (was {status}): {message}", status, message);
+            return success;
+        }
+
         internal bool SelectSimulation(string name)
         {
             if (!Simulations.Contains(name))

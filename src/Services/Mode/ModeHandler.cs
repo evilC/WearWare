@@ -730,6 +730,7 @@ namespace WearWare.Services.Mode
             CancellationTokenSource? cancellation = null;
             try
             {
+                await _physicsHandler.ResetImuIfNeededAsync();
                 await _physicsHandler.WaitForImuAsync(cancellationToken);
                 cancellation = new CancellationTokenSource();
                 var token = cancellation.Token;

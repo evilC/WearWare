@@ -15,7 +15,23 @@
 - Battery voltage monitoring / logging
 
 ## IMU
-- Config file for sensor model and address
+- Config file for sensor model and address  
+- IMU failures during playlist mode.
+  - Look in the log for entries such as `[ERR] IMU monitoring stopped after a configuration, initialization or read error`
+  Should either be:  
+    - Error 121 (Remote I/O error) - IMU did not acknowledge
+    - Error 5 (I/O error) - Transfer failed without a NACK: ended early or with the wrong byte count (e.g. glitch mid-transfer)
+  - Seems to be caused by high white content playlist items:  
+    With brightness at 35%
+    - wormhole-128x128 (16%)
+    - fractal-roll (4%)
+    - checker (3%)
+  - Mitigation (In likely order of effectiveness):  
+    - Shielded cable. Many USB cables are shielded. Connect shield to GND at I2C controller end.
+    - Slower I2C bus clock. Currently 100kHz, Try 50khz  
+      Add `dtparam=i2c_arm_baudrate=50000` to `/boot/firmware/config.txt` and reboot.
+    - 10-100 µF electrolytic capacitor and a 0.1 µF ceramic capacitor across the IMU's VCC and GND, as close to the IMU as possible
+
 
 ## Physics sims
 - Physics sims will need pitch of display to calculate real-world fall rate
