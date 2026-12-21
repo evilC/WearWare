@@ -45,7 +45,7 @@ namespace WearWare.Services.Playback
         {
             try
             {
-                return _matrixDisplay.WithMatrix((matrix, canvas) =>
+                return _matrixDisplay.WithFrameSequence((matrix, sequence) =>
                 {
                     var fseqPath = GetFseqPath(playableItem);
                     if (!File.Exists(fseqPath))
@@ -56,7 +56,6 @@ namespace WearWare.Services.Playback
 
                     try
                     {
-                        using var sequence = new FrameSequence(canvas.Width, canvas.Height);
                         sequence.ReadFromFile(fseqPath);
 
                         var combinedBrightness = BrightnessCalculator.CalculateAbsoluteBrightness(_currentBrightness, playableItem.RelativeBrightness);

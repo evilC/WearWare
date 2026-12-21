@@ -25,6 +25,13 @@ namespace WearWare.Services.Matrix
         void WithMatrix(Action<RGBLedMatrix, RGBLedCanvas> action);
 
         /// <summary>
+        /// Executes a callback with exclusive access to the matrix and its reusable frame sequence.
+        /// The callback must complete synchronously and must not retain references.
+        /// Frame data is cleared when the callback completes.
+        /// </summary>
+        T WithFrameSequence<T>(Func<RGBLedMatrix, FrameSequence, T> action);
+
+        /// <summary>
         /// Clears the matrix display.
         /// </summary>
         /// <returns>True if successful, false if matrix is not initialized.</returns>
