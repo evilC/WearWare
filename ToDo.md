@@ -1,9 +1,5 @@
 # ToDo list
 
-## Post-hotspot changes
-- I no longer use hostapd (Pi now connects to phone's hotspot using NetworkManager)  
-  `resources\pi-scripts\wearware.service` still references it - should be removed?
-
 ## Business Logic (New Architecture) changes
 - On change of Matrix options: suspend playback and ignore QuickMedia triggers while reconfiguring, using a reconfiguration-in-progress flag. Then resume using the latest mode and Playlist state, preserving any Forever interruption.
 - PlaylistItems refactor? Feels messy.
