@@ -2,26 +2,35 @@ using WearWare.Components;
 using WearWare.Components.Endpoints;
 using WearWare.Services.Import;
 using WearWare.Services.Library;
-using WearWare.Services.MediaController;
-using WearWare.Services.Playlist;
-using WearWare.Services.QuickMedia;
 using WearWare.Services.Mocks;
 using System.Net;
 
 using Serilog;
 using Serilog.Events;
 using WearWare.Services.Logging;
-using WearWare.Services.ShutdownService;
 using WearWare.Services.MatrixConfig;
 using WearWare.Services.StreamConverter;
 using WearWare.Services.OperationProgress;
 using WearWare.Services.Environment;
 using WearWare.Services.Options;
 using WearWare.Services.TempMon;
+using WearWare.Services.Matrix;
+using WearWare.Services.Playlist;
+using WearWare.Services.QuickMedia;
+using WearWare.Services.Mode;
+using WearWare.Services.Button;
+using WearWare.Services.Physics;
+using WearWare.Services.Physics.Imu;
+using WearWare.Services.Physics.Imu.Sensors;
+using WearWare.Services.Physics.Simulations.AcidSmiley;
+using WearWare.Services.Physics.Simulations.Ball;
+using WearWare.Services.Physics.Simulations.Fluid;
+using WearWare.Services.Physics.Simulations.ImuTest;
+using WearWare.Services.Physics.Simulations.Medallion;
+using WearWare.Services.Playback;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.ConfigureHostOptions(o => o.ShutdownTimeout = TimeSpan.FromSeconds(1)); // Forces app to shut down within 1 second
-builder.Services.AddHostedService<ShutdownService>();
 builder.WebHost.UseUrls("http://0.0.0.0:5000");
 
 // Create folders
@@ -59,22 +68,28 @@ builder.Services.AddHttpClient();
 builder.Services.AddSingleton(blazorInMemorySink);
 builder.Services.AddSingleton<AppOptionsService>();
 builder.Services.AddSingleton<MatrixConfigService>();
-builder.Services.AddSingleton<PlaylistService>();
 builder.Services.AddSingleton<InMemoryLogService>();
 builder.Services.AddScoped<ImportService>();
 builder.Services.AddSingleton<LibraryService>();
-builder.Services.AddSingleton<QuickMediaButtonsConfigService>();
+builder.Services.AddSingleton<PlaylistManager>();
+builder.Services.AddSingleton<QuickMediaManager>();
 
 var env = builder.Environment.EnvironmentName;
 builder.Services.AddSingleton(sp =>{return new EnvironmentService(env);});  // Allow Nav Menu to detect if running on Desktop or RPi
+builder.Services.AddSingleton(sp => new ImuService(
+    sp.GetRequiredService<ILogger<ImuService>>(),
+    env == "Desktop" ? null : () => new Mpu6050Sensor()));
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ImuService>());
 
 if (env == "Desktop")
 {
     // Desktop specific services (mocks)
     builder.Services.AddSingleton<IMediaConverterService, MockMediaConverterService>();
     builder.Services.AddSingleton<IMediaPlayer, MockMediaPlayer>();
-    builder.Services.AddSingleton<IQuickMediaButtonFactory, MockQuickMediaButtonFactory>();
+    // builder.Services.AddSingleton<IQuickMediaButtonFactory, MockQuickMediaButtonFactory>();
     builder.Services.AddSingleton<ITempMonService, MockTempMonService>();
+    builder.Services.AddSingleton<MatrixDisplay>();
+    builder.Services.AddSingleton<IMatrixDisplay>(sp => sp.GetRequiredService<MatrixDisplay>());
 }
 else
 {
@@ -84,22 +99,28 @@ else
         Log.Warning("frame-sequence-player not found in tools folder! FSEQ conversion functionality will not work!");
     }
     builder.Services.AddSingleton<IMediaConverterService, FseqConverterService>();
+    builder.Services.AddSingleton<MatrixDisplay>();
+    builder.Services.AddSingleton<IMatrixDisplay>(sp => sp.GetRequiredService<MatrixDisplay>());
     builder.Services.AddSingleton<IMediaPlayer, RpiMediaPlayer>();
-    builder.Services.AddSingleton<IButtonGpioProvider>(sp =>
-    {
-        var config = sp.GetRequiredService<QuickMediaButtonsConfigService>().Config;
-        return config.Provider switch
-        {
-            "PiGpio" => new PiGpioButtonProvider(config.ButtonPins ?? []),
-            "Mcp23017" => new AdafruitMcp23017GpioProvider(config.ButtonPins ?? [], config.InterruptPins ?? [null, null]),
-            _ => throw new InvalidOperationException($"Unsupported button provider '{config.Provider}'.")
-        };
-    });
-    builder.Services.AddSingleton<IQuickMediaButtonFactory, QuickMediaGpioButtonFactory>();
     builder.Services.AddSingleton<ITempMonService, TempMonService>();
 }
-builder.Services.AddSingleton<MediaControllerService>();
-builder.Services.AddSingleton<QuickMediaService>();
+
+builder.Services.AddSingleton<PlaylistHandler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PlaylistHandler>());
+builder.Services.AddSingleton<ButtonManager>();
+builder.Services.AddSingleton<ButtonFunctionMappingService>();
+builder.Services.AddSingleton<ButtonHandler>();
+builder.Services.AddSingleton<QuickMediaHandler>();
+builder.Services.AddSingleton<ModeManager>();
+builder.Services.AddSingleton<FluidRenderer>();
+builder.Services.AddSingleton<BallPhysicsRenderer>();
+builder.Services.AddSingleton<ImuTestRenderer>();
+builder.Services.AddSingleton<AcidSmileyRenderer>();
+builder.Services.AddSingleton<MedallionRenderer>();
+builder.Services.AddSingleton<FlavorFlavRenderer>();
+builder.Services.AddSingleton<PhysicsHandler>();
+builder.Services.AddSingleton<ModeHandler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ModeHandler>());
 builder.Services.AddSingleton<IOperationProgressService, OperationProgressService>();
 
 // Add services to the container.
@@ -118,18 +139,6 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 // app.UseHttpsRedirection();
 
-/*
-Old Blazor 8 code. May not be compatible
-if (app.Environment.IsDevelopment() || app.Environment.EnvironmentName == "Desktop")
-{
-    app.UseDeveloperExceptionPage();
-}
-else
-{
-    app.UseExceptionHandler("/Error");
-    // app.UseHsts(); // Not needed if you never use HTTPS
-}
-*/
 app.UseAntiforgery();
 
 
@@ -146,16 +155,11 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-
-// Load the playlist and initialize the MediaControllerService
-// This will cause the MediaController to start playing the playlist
-// If we do not do this, then the MediaControllerSercie will not start playing until we visit the Playlist page
-var playlistService = app.Services.GetRequiredService<PlaylistService>();
-playlistService.Initialize();
-
-// Initialize the QuickMedia buttons
-// Without this, QuickMedia buttons will not be enabled until we visit the QuickMedia page
-var quickMediaService = app.Services.GetRequiredService<QuickMediaService>();
-quickMediaService.Initialize();
+// Wire button manager before anything which depends on button events
+app.Services.GetRequiredService<ButtonManager>().Initialize();
+// Wire mode handling before enabling button events
+app.Services.GetRequiredService<ModeHandler>();
+app.Services.GetRequiredService<QuickMediaHandler>().Initialize();
+app.Services.GetRequiredService<ButtonHandler>().Initialize();
 
 app.Run();

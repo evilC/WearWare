@@ -15,23 +15,23 @@ namespace WearWare.Services.Playlist
         public string Name { get; init; }
         private readonly List<PlayableItem> _items = [];
 
-        private PlaylistItemsConfig _config { get; init; }
+        private PlaylistItemsState _state { get; init; }
         ILogger<PlaylistItems> _logger;
         private static readonly string _logTag = "[PLAYLISTITEMS]";
         private static readonly string _configFileName = "playlistitems.json";
 
-        public PlaylistItems(ILogger<PlaylistItems> logger, string name, PlaylistItemsConfig playlistConfig, List<PlayableItem> items)
+        public PlaylistItems(ILogger<PlaylistItems> logger, string name, PlaylistItemsState playlistState, List<PlayableItem> items)
         {
             _logger = logger;
             Name = name;
-            _config = playlistConfig;
-            if (_config.CurrentItem >= items.Count || _config.CurrentItem < -1)
+            _state = playlistState;
+            if (_state.CurrentItem >= items.Count || _state.CurrentItem < -1)
             {
-                _config.CurrentItem = -1;
+                _state.CurrentItem = -1;
             }
             _items = items;
-            _logger.LogInformation("{tag} Playlist {playlist} initialized with {itemCount} items. Current item index: {currentItemIndex}", _logTag, Name, _items.Count, _config.CurrentItem);
-            // if (_config.CurrentItem == -1)
+            _logger.LogInformation("{tag} Playlist {playlist} initialized with {itemCount} items. Current item index: {currentItemIndex}", _logTag, Name, _items.Count, _state.CurrentItem);
+            // if (_state.CurrentItem == -1)
             // {
             //     MoveNext();
             // }
@@ -43,8 +43,8 @@ namespace WearWare.Services.Playlist
         /// <returns></returns>
         public PlayableItem? GetCurrentItem()
         {
-            if (_items.Count == 0 || _config.CurrentItem < 0 || _config.CurrentItem >= _items.Count) return null;
-            return _items[_config.CurrentItem];
+            if (_items.Count == 0 || _state.CurrentItem < 0 || _state.CurrentItem >= _items.Count) return null;
+            return _items[_state.CurrentItem];
         }
         
         public PlayableItem? MoveNext()
@@ -53,12 +53,12 @@ namespace WearWare.Services.Playlist
             if (nextIndex == null)
             {
                 // No next item found
-                _config.CurrentItem = -1;
-                _config.Serialize(Name);
+                _state.CurrentItem = -1;
+                _state.Serialize(Name);
                 return null;
             }
-            _config.CurrentItem = nextIndex.Value;
-            _config.Serialize(Name);
+            _state.CurrentItem = nextIndex.Value;
+            _state.Serialize(Name);
             return GetCurrentItem();
         }
 
@@ -66,32 +66,26 @@ namespace WearWare.Services.Playlist
         /// Gets the index of the next enabled item in the playlist
         /// </summary>
         /// <returns>The index of the next enabled item, or null if none found</returns>
-        public int? GetNextElegibleItemIndex()
-        {
-            var currentIndex = _config.CurrentItem;
-            if (_items.Count == 0)
-            {
-                return null;
-            }
+        public int? GetNextElegibleItemIndex() => GetAdjacentEligibleItemIndex(1);
 
-            int checkedItems = 0;
-            while (true)
+        internal int? GetPreviousEligibleItemIndex() => GetAdjacentEligibleItemIndex(-1);
+
+        private int? GetAdjacentEligibleItemIndex(int direction)
+        {
+            if (_items.Count == 0)
+                return null;
+
+            var currentIndex = _state.CurrentItem;
+            if (currentIndex == -1 && direction == -1)
+                currentIndex = 0;
+
+            for (var checkedItems = 0; checkedItems < _items.Count; checkedItems++)
             {
-                checkedItems++;
-                currentIndex = (currentIndex + 1) % _items.Count;
-                
+                currentIndex = (currentIndex + direction + _items.Count) % _items.Count;
                 if (_items[currentIndex].Enabled)
-                {
-                    // Return the next enabled item
-                    break;
-                }
-                // If we've looped all the way around and found no valid items, return null
-                if (checkedItems >= _items.Count)
-                {
-                    return null;
-                }
+                    return currentIndex;
             }
-            return currentIndex;
+            return null;
         }
 
 
@@ -99,8 +93,8 @@ namespace WearWare.Services.Playlist
         {
             if (index < 0 || index >= _items.Count) return false;
             if (!_items[index].Enabled) return false;
-            _config.CurrentItem = index;
-            _config.Serialize(Name);
+            _state.CurrentItem = index;
+            _state.Serialize(Name);
             return true;
         }
 
@@ -133,15 +127,15 @@ namespace WearWare.Services.Playlist
                 _items.Insert(insertIndex, item);
             }
             // If current index is -1 (no current item), try to move to this item
-            if (_config.CurrentItem == -1)
+            if (_state.CurrentItem == -1)
             {
                 MoveNext();
             }
-            else if (insertIndex <= _config.CurrentItem)
+            else if (insertIndex <= _state.CurrentItem)
             {
                 // Adjust current index if necessary
-                _config.CurrentItem++;
-                _config.Serialize(Name);
+                _state.CurrentItem++;
+                _state.Serialize(Name);
             }
             Serialize();
             return true;
@@ -153,7 +147,7 @@ namespace WearWare.Services.Playlist
         public bool RemoveItem(int removedIndex)
         {
             if (removedIndex < 0 || removedIndex >= _items.Count) return false;
-            var oldCurrentIndex = _config.CurrentItem;
+            var oldCurrentIndex = _state.CurrentItem;
             _items.RemoveAt(removedIndex);
 
             // Adjust current index if necessary
@@ -163,13 +157,13 @@ namespace WearWare.Services.Playlist
                 if (_items.Count == 0)
                 {
                     // Last item removed, reset current index
-                    _config.CurrentItem = -1;
-                    _config.Serialize(Name);
+                    _state.CurrentItem = -1;
+                    _state.Serialize(Name);
                 }
                 else
                 {
                     // Try to move to next item
-                    _config.CurrentItem--; // Step back one so that MoveNext advances to the next item correctly
+                    _state.CurrentItem--; // Step back one so that MoveNext advances to the next item correctly
                     MoveNext();
                 }
             }
@@ -177,8 +171,8 @@ namespace WearWare.Services.Playlist
             else if (removedIndex < oldCurrentIndex)
             {
                 // Adjust current index if necessary
-                _config.CurrentItem--;
-                _config.Serialize(Name);
+                _state.CurrentItem--;
+                _state.Serialize(Name);
             }
             Serialize();
             return true;
@@ -191,7 +185,7 @@ namespace WearWare.Services.Playlist
             {
                 return null;
             }
-            var config = PlaylistItemsConfig.Deserialize(playlistName);
+            var state = PlaylistItemsState.Deserialize(playlistName);
             var items = JsonUtils.FromJsonFile<List<PlayableItem>>(path);
             if (items == null)
             {
@@ -211,7 +205,7 @@ namespace WearWare.Services.Playlist
                 })
                 .ToList();
 
-            return new PlaylistItems(logger, playlistName, config, items);
+            return new PlaylistItems(logger, playlistName, state, items);
         }
 
         public void Serialize()
@@ -252,7 +246,7 @@ namespace WearWare.Services.Playlist
                 item.ParentFolder = Path.Combine(PathConfig.PlaylistFolder, newName);
                 items.Add(item);
             }
-            return new PlaylistItems(_logger, newName, _config.Clone(), items);
+            return new PlaylistItems(_logger, newName, _state.Clone(), items);
         }
     }
 }

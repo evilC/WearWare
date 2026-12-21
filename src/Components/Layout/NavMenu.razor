@@ -1,6 +1,4 @@
-﻿@using WearWare.Services.Environment
-@inject EnvironmentService EnvironmentService
-
+﻿
 <div class="ww-nav-scrollable overflow-auto" role="navigation" aria-label="Main navigation">
     <nav class="ww-nav nav nav-pills flex-nowrap">
         <div class="ww-nav-item nav-item">
@@ -8,7 +6,15 @@
         </div>
 
         <div class="ww-nav-item nav-item">
+            <NavLink class="ww-nav-link nav-link" href="mode">Mode</NavLink>
+        </div>
+
+        <div class="ww-nav-item nav-item">
             <NavLink class="ww-nav-link nav-link" href="playlist">Playlist</NavLink>
+        </div>
+
+        <div class="ww-nav-item nav-item">
+            <NavLink class="ww-nav-link nav-link" href="physics">Physics</NavLink>
         </div>
 
         <div class="ww-nav-item nav-item">
@@ -24,17 +30,23 @@
         </div>
 
         <div class="ww-nav-item nav-item">
+            <NavLink class="ww-nav-link nav-link" href="buttons">Buttons</NavLink>
+        </div>
+
+        <div class="ww-nav-item nav-item">
             <NavLink class="ww-nav-link nav-link" href="options">Options</NavLink>
         </div>
 
         <div class="ww-nav-item nav-item">
             <NavLink class="ww-nav-link nav-link" href="log">Log</NavLink>
         </div>
+        @* Mock buttons navigation:
         @if (EnvironmentService.EnvironmentName == "Desktop")
         {
             <div class="ww-nav-item nav-item">
                 <NavLink class="ww-nav-link nav-link" href="mocks">Mocks</NavLink>
             </div>
         }
+        *@
     </nav>
 </div>

@@ -1,13 +1,12 @@
 # Save as /etc/systemd/system/wearware.service
 [Unit]
 Description=WearWare App
-Wants=hostapd.service avahi-daemon.service
-Before=hostapd.service ifup@eth0.service
+Wants=avahi-daemon.service
 After=local-fs.target
 
 [Service]
 Environment=DOTNET_ROOT=/usr/share/dotnet
-Environment=PATH=/usr/share/dotnet:$PATH
+Environment=PATH=/usr/share/dotnet
 Environment=LD_LIBRARY_PATH=/usr/lib
 Type=simple
 WorkingDirectory=/root/dev/WearWare/bin
