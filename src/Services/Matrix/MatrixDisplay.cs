@@ -10,6 +10,7 @@ namespace WearWare.Services.Matrix
         private readonly MatrixConfigService _config;
         private RGBLedMatrix? _matrix;
         private RGBLedCanvas? _canvas;
+        private FrameSequence? _frameSequence;
         private bool _disposed;
 
         public MatrixDisplay(ILogger<MatrixDisplay> logger, MatrixConfigService config)
@@ -45,6 +46,8 @@ namespace WearWare.Services.Matrix
             var oldMatrix = _matrix;
             _matrix = null;
             _canvas = null;
+            _frameSequence?.Dispose();
+            _frameSequence = null;
             oldMatrix?.Dispose();
 
             var matrix = new RGBLedMatrix(options.ToRGBLedMatrixOptions());
@@ -87,6 +90,23 @@ namespace WearWare.Services.Matrix
             });
         }
 
+        public T WithFrameSequence<T>(Func<RGBLedMatrix, FrameSequence, T> action)
+        {
+            ArgumentNullException.ThrowIfNull(action);
+            return WithMatrix((matrix, canvas) =>
+            {
+                var sequence = _frameSequence ??= new FrameSequence(canvas.Width, canvas.Height);
+                try
+                {
+                    return action(matrix, sequence);
+                }
+                finally
+                {
+                    sequence.Clear();
+                }
+            });
+        }
+
         public bool Clear()
         {
             lock (_matrixLock)
@@ -117,6 +137,8 @@ namespace WearWare.Services.Matrix
                 var matrix = _matrix;
                 _matrix = null;
                 _canvas = null;
+                _frameSequence?.Dispose();
+                _frameSequence = null;
                 matrix?.Dispose();
             }
         }
